@@ -28,6 +28,8 @@ Open `index.html` in a browser. All data is saved in the browser's `localStorage
     Rounds can be played in any order (pick a round from the round buttons); these buttons appear under whichever round is completed last.
     Once a round's first score is entered, that round must be completed before scores can be entered in any other round
     (the other rounds show a notice with a link back to it; clearing the round's scores unlocks them again).
+    While a round is being scored it shows **Cancel scoring**, which clears all of that round's scores after a confirmation
+    (for when scores were started in the wrong round).
     Continuing adds extra rounds; in Americano they repeat the schedule from round 1.
   - Every extra round has **Start final round**, enabled once that round is complete, and **Next extra round**.
   - **End tournament** is shown under every completed round, so the tournament can be stopped at any time.
@@ -58,10 +60,11 @@ Open `index.html` in a browser. All data is saved in the browser's `localStorage
 | `schedules.js` | Pre-computed, verified whist-tournament schedules plus court balancing |
 | `app.js` | Setup, scoring, standings, final round, persistence |
 | `americano.robot` | Robot Framework UI tests (SeleniumLibrary) |
+| `padel.robot` | Robot Framework UI tests in one browser window, Americano and Mexicano (SeleniumLibrary) |
 
 ## Robot Framework tests
 
-`americano.robot` plays a full tournament in Chrome for 4, 8, 12 and 16 players, each with and without the final round (8 tests).
+`padel.robot` plays a full tournament in Chrome for 4, 8, 12 and 16 players, each with and without the final round (8 tests).
 Two more tests pick the number of players at random and play 3 extra rounds ("Continue playing") after the schedule, one with and one without the final. Further tests cover Finnish names, the pair selection, the tournament name and Mexicano (see below).
 The randomly selected player count is shown as the test's documentation in the log and report.
 By default the tests use the app's default player names (Player 1 … Player N).
@@ -112,6 +115,62 @@ Run a single test, or select the browser:
 python -m robot --outputdir results --test "Americano 8 Players With Final" americano.robot
 python -m robot --outputdir results --test "Mexicano*" americano.robot
 python -m robot --outputdir results --variable BROWSER:firefox americano.robot
+```
+
+### padel.robot
+
+A second suite (9 tests) that runs all its tests in one browser window and presses **New tournament** after each tournament.
+Every test uses a random number of players, random names from `@{NAMES}` and the default points per match,
+and selects a random score for one pair per match with the score picker. Every match is logged as
+`Round:number      point  player 1 / player 2   -  player 3 / player 4    point` and the rows are saved to a list.
+
+Each test is a single keyword call; the steps are in the keywords.
+
+**Tournament tests** – keyword `Play Tournament    <mode>    final=    extra_rounds=    random_order=` (4, 8, 12 or 16 players):
+
+| Test | Mode | Rounds |
+| --- | --- | --- |
+| `Americano Tournament With Final` | americano | all rounds in order + final |
+| `Americano Tournament Without Final` | americano | all rounds in order, ended with **End tournament** |
+| `Americano Tournament With 1 To 3 Extra Rounds And Final` | americano | all rounds + 1–3 extra rounds + final |
+| `Americano Tournament Rounds In Random Order With Final` | americano | all rounds in random order + final |
+| `Mexicano Tournament With Final` | mexicano | all rounds in order + final |
+| `Mexicano Tournament Without Final` | mexicano | all rounds in order, ended with **End tournament** |
+| `Mexicano Tournament With 1 To 3 Extra Rounds And Final` | mexicano | all rounds + 1–3 extra rounds + final |
+
+There is no Mexicano random-order test: Mexicano rounds are paired from the standings, so they can only be played in order.
+
+Each tournament test checks:
+
+- the mode badge and theme (red for Mexicano) after the tournament starts
+- that the app fills in the other pair's score
+- before the first score of every Mexicano round and of the final: court k plays standings places 4k+1 … 4k+4,
+  paired 1 & 4 vs 2 & 3 (the default pair selection)
+- on the results page: the standings list every player, everybody played every round, the points add up,
+  every round is listed and every player plays exactly once in every round
+- Americano only, for the scheduled rounds (not extra rounds or the final): every player partners every other player
+  exactly once and plays against every other player exactly twice
+
+**Cancel scoring tests** – keyword `Play Tournament With Cancelled Round    <mode>` (8, 12 or 16 players;
+a 4-player round has one match, so its first score already completes it):
+
+- `Americano Cancel Scoring Of Wrong Round`: enters a score in a random round other than round 1 and checks that round 1
+  is locked, shows "Round X is being scored" and has no **Cancel scoring**.
+- `Mexicano Cancel Scoring Of Started Round`: plays round 1, checks that round 3 is locked and enters a score in round 2
+  (Mexicano rounds are scored in order).
+
+Both then dismiss the confirmation (the score and the button stay), accept it (the round's scores are cleared, the button goes away
+and the standings only count the rounds played before), check that the next round can be scored (Americano: round 1 is unlocked;
+Mexicano: round 2 is paired from the standings again), play it, end the tournament and check the results.
+The steps are in the keywords `Start Scoring Round`, `Verify Round Is Locked`, `Verify Other Round Is Locked By Scoring`,
+`Dismiss Cancel Scoring` and `Accept Cancel Scoring`.
+
+The random choices (mode, players, extra rounds, cancelled round) are shown as each test's documentation in the report. Run it with:
+
+```
+python -m robot --outputdir results padel.robot
+python -m robot --outputdir results --test "Mexicano*" padel.robot
+python -m robot --outputdir results --test "*Cancel*" padel.robot
 ```
 
 Open `results/log.html` to see the logged match rows, standings, games table and screenshots.

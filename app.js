@@ -329,8 +329,8 @@
     const hint = mexicano
       ? `${d.n - 1} rounds + final round. Round 1 follows the player order; every later round is paired
           from the current standings (${FINAL_ORDERS[d.finalOrder].notice}, …).`
-      : `${d.n - 1} rounds + final round. Every player partners every other player exactly once
-          and meets every opponent exactly twice.`;
+      : `${d.n - 1} rounds (Every player partners every other player exactly once
+          and meets every opponent exactly twice) + final round.`;
 
     app.innerHTML = `
       <section class="card setup">
@@ -597,6 +597,10 @@
           <thead><tr><th>Court</th><th>Pair</th><th class="center">Score</th><th class="num">Pair</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
+        ${roundStarted(i) ? `<div class="actions cancel-scoring">
+          <span class="hint actions-hint">Started the wrong round? Cancel clears this round's scores.</span>
+          <button class="btn danger" data-action="cancel-scoring" data-r="${i}">Cancel scoring</button>
+        </div>` : ''}
       </div>`;
   }
 
@@ -796,6 +800,19 @@
       case 'print':
         window.print();
         break;
+      case 'cancel-scoring': {
+        // Clears every score of a half-scored round (e.g. scores started in the wrong round),
+        // which unlocks the other rounds again.
+        const i = +btn.dataset.r;
+        const r = state.rounds[i];
+        if (!r || !roundStarted(i)) return;
+        if (!confirm(`Cancel scoring ${roundLabel(i)}? All scores entered in this round will be cleared.`)) return;
+        r.matches.forEach(m => { m.sa = m.sb = null; });
+        if (isRanked(r)) r.matches = null; // an untouched ranked round follows the standings again
+        save();
+        render();
+        break;
+      }
       case 'select': {
         const i = +btn.dataset.r;
         ui.selected = i === currentRoundIndex() ? null : i;
