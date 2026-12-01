@@ -59,69 +59,14 @@ Open `index.html` in a browser. All data is saved in the browser's `localStorage
 | `styles.css` | Styling (light and dark mode) |
 | `schedules.js` | Pre-computed, verified whist-tournament schedules plus court balancing |
 | `app.js` | Setup, scoring, standings, final round, persistence |
-| `americano.robot` | Robot Framework UI tests (SeleniumLibrary) |
 | `padel.robot` | Robot Framework UI tests in one browser window, Americano and Mexicano (SeleniumLibrary) |
 
 ## Robot Framework tests
 
-`padel.robot` plays a full tournament in Chrome for 4, 8, 12 and 16 players, each with and without the final round (8 tests).
-Two more tests pick the number of players at random and play 3 extra rounds ("Continue playing") after the schedule, one with and one without the final. Further tests cover Finnish names, the pair selection, the tournament name and Mexicano (see below).
-The randomly selected player count is shown as the test's documentation in the log and report.
-By default the tests use the app's default player names (Player 1 … Player N).
-With the optional template argument `names=${TRUE}` a test shuffles the `@{FINNISH_NAMES}` list, enters the first N names and checks that the tournament uses exactly those names.
-Two tests do this: `Americano 8 Players Finnish Names With Final` and `Americano Random Players Finnish Names 3 Extra Rounds`.
-Each test:
-
-- enters random scores for one pair per match and checks that the app fills in the other pair's score
-- checks the standings totals and saves a screenshot
-- reads every played game from the results table
-- verifies that no two players partner each other twice and that every player meets every other player exactly twice as an opponent (scheduled rounds only)
-- in the extra-round tests, verifies that each extra round repeats the pairings of the matching scheduled round
-- checks that the final round is paired from the standings with the chosen pair selection, and that the pair selection is locked under **Edit names** once the final has started
-
-Two Americano tests use the optional arguments `pairing=13-24` (final 1 & 3 vs 2 & 4; the default is `14-23`) and `tournament=<name>` (checks the name in the header and the browser tab title).
-
-### Mexicano tests
-
-Six `Mexicano …` tests use the `Play Mexicano Tournament` template (same arguments: 4–16 or RANDOM players, final, extra rounds, `names`, `pairing`, `tournament`). Each test:
-
-- selects Mexicano and checks the mode badge and the red Mexicano theme
-- before the first score of every round, checks that court k plays standings places 4k+1 … 4k+4 with the chosen pair selection
-- checks that the pair selection is open until the first score and locked after it, and that the playing mode is always locked under **Edit names**
-- checks the standings totals, that every player plays exactly once per round, and that the played games list every round
-
-### Requirements
-
-- Python 3.8+ with Robot Framework and SeleniumLibrary:
-
-  ```
-  pip install robotframework robotframework-seleniumlibrary
-  ```
-
-- Google Chrome. SeleniumLibrary 6+ downloads a matching ChromeDriver automatically through Selenium Manager.
-  A `chromedriver` on `PATH` also works.
-
-### Run
-
-From the project folder:
-
-```
-python -m robot --outputdir results americano.robot
-```
-
-Run a single test, or select the browser:
-
-```
-python -m robot --outputdir results --test "Americano 8 Players With Final" americano.robot
-python -m robot --outputdir results --test "Mexicano*" americano.robot
-python -m robot --outputdir results --variable BROWSER:firefox americano.robot
-```
-
 ### padel.robot
 
-A second suite (9 tests) that runs all its tests in one browser window and presses **New tournament** after each tournament.
-Every test uses a random number of players, random names from `@{NAMES}` and the default points per match,
-and selects a random score for one pair per match with the score picker. Every match is logged as
+A test suite (9 tests) that runs all its tests in one browser window and presses **New tournament** after each tournament.
+Every test uses a random number of players, random names from `@{NAMES}` and the default points per match, and selects a random score for one pair per match with the score picker. Every match is logged as
 `Round:number      point  player 1 / player 2   -  player 3 / player 4    point` and the rows are saved to a list.
 
 Each test is a single keyword call; the steps are in the keywords.
