@@ -103,13 +103,37 @@ button, input { font: inherit; color: inherit; }
 .topbar h1, .topbar .tournament-name { color: var(--header-text); }
 .topbar h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.01em; }
 .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.logo { width: 36px; height: auto; align-self: center; flex: none; margin-right: -2px; border-radius: 8px; }
 .tournament-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .tournament-name { font-weight: 600; font-size: 1.05rem; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mode-badge {
   font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
   padding: 2px 8px; border-radius: 10px; background: var(--surface); color: var(--text);
 }
-.topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+
+/* ---------- language menu (hamburger, top right corner) ---------- */
+.lang-menu { position: relative; flex: none; }
+.menu-btn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; }
+.burger { display: inline-flex; flex-direction: column; justify-content: space-between; width: 18px; height: 13px; }
+.burger span { display: block; height: 2px; border-radius: 1px; background: currentColor; }
+.lang-current { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; }
+.lang-list {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50;
+  min-width: 170px; padding: 6px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.lang-list[hidden] { display: none; }
+.lang-list button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer;
+}
+.lang-list button:hover, .lang-list button:focus-visible { background: var(--surface-2); outline: none; }
+.lang-list button.active { font-weight: 700; }
+.lang-list button.active::after { content: "✓"; margin-left: auto; color: var(--accent); }
+.lang-code { display: inline-block; min-width: 24px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; color: var(--muted, inherit); }
 
 main { max-width: 1400px; margin: 0 auto; padding: 20px; }
 
@@ -399,6 +423,7 @@ tr:last-child td { border-bottom: 0; }
   .tip::after { display: none; }
   .storage-actions { display: none; }
   .topbar-actions { display: none; }
+  .lang-menu { display: none; }
   .modal-backdrop { display: none; }
   .topbar { background: #fff; } /* readable even with a light --header-text */
   .topbar h1, .topbar .tournament-name { color: #000; }
@@ -412,6 +437,14 @@ tr:last-child td { border-bottom: 0; }
   .round-block { break-inside: avoid; }
 }
 
+/* Narrow screens: the language menu stays in the top right corner next to the app name,
+   the other header buttons move to their own row below. */
+@media (max-width: 760px) {
+  .brand { flex: 1 1 0; }
+  .lang-menu { order: 2; }
+  .topbar-actions { order: 3; flex-basis: 100%; margin-left: 0; }
+}
+
 /* ---------- name validation ---------- */
 .text-input.invalid { border-color: var(--invalid); outline-color: var(--invalid); background: color-mix(in srgb, var(--invalid) 8%, var(--surface)); }
 
@@ -420,6 +453,7 @@ tr:last-child td { border-bottom: 0; }
   main { padding: 12px; }
   .topbar { padding: 10px 12px; }
   .topbar h1 { font-size: 1.1rem; }
+  .logo { width: 30px; }
   .card { padding: 14px 12px; }
   .btn { padding: 8px 12px; }
   .actions .btn { flex: 1 1 auto; }

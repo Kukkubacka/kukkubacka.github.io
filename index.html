@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>Padel App</title>
   <link rel="icon" href="padel.png" type="image/png">
   <link rel="apple-touch-icon" href="padel.png">
@@ -16,8 +19,17 @@
       <div id="tournament-title" class="tournament-title"></div>
     </div>
     <div id="topbar-actions" class="topbar-actions"></div>
+    <div class="lang-menu" id="lang-menu">
+      <button type="button" class="btn menu-btn" id="lang-toggle" data-action="lang-menu"
+        aria-haspopup="true" aria-expanded="false" aria-controls="lang-list" aria-label="Language">
+        <span class="burger" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="lang-current" id="lang-current">EN</span>
+      </button>
+      <div class="lang-list" id="lang-list" role="menu" hidden></div>
+    </div>
   </header>
   <main id="app"></main>
+  <script src="i18n.js"></script>
   <script src="schedules.js"></script>
   <script src="app.js"></script>
 </body>

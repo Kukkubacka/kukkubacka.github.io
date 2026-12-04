@@ -7,7 +7,22 @@ Match scheduler and score keeper for Padel Americano and Mexicano tournaments. P
 Open `index.html` in a browser. All data is saved in the browser's `localStorage`, so a page reload keeps the tournament.
 **Clear saved data** at the bottom of the standings deletes the saved tournament after a confirmation and returns to the setup page.
 
+## Security
+
+The app has no server, login, cookies, network calls or third-party code; data never leaves the browser.
+
+- Names typed by the user are HTML-escaped wherever they are shown.
+- A saved tournament is checked when it is loaded (player and court counts, points 1–99, scores 0–points,
+  round structure). Anything unexpected is discarded and the setup page is shown instead.
+- `index.html` sets a Content-Security-Policy that allows only the app's own scripts, styles and images,
+  so injected inline script cannot run.
+- When hosting the app on a web server, serve it over HTTPS.
+
 ## Features
+
+- **Language**: the menu (☰) in the top right corner switches the whole app between **FI** (Suomi), **SV** (Svenska) and **EN** (English, default).
+  The choice is saved in the browser (also kept by **Clear saved data**). Default player and court names ("Player 1", "Court 1")
+  follow the language; names typed by the user stay as they are. All texts are in `i18n.js`.
 
 - The setup page asks for a **tournament name** (optional) and the **playing mode**:
   - **Americano** (default): a fixed schedule, described below.
@@ -19,7 +34,8 @@ Open `index.html` in a browser. All data is saved in the browser's `localStorage
   The name and mode are shown in the header and the name in the browser tab.
   The name can be changed under **Edit names**; the mode cannot be changed after the tournament has started.
 - 4, 8, 12 or 16 players (1–4 courts). Players and courts can be named and renamed during play.
-- Points per match are configurable. Defaults: 4 → 32, 8 → 32, 12 → 20, 16 → 16.
+  Player names must be unique and cannot contain `&` (pairs are shown as "name & name").
+- Points per match are configurable. Defaults: 4 → 32, 8 → 32, 12 → 20, 16 → 16. Maximum 99.
 - `n − 1` regular rounds. In Americano every player partners every other player **exactly once** and plays against every other player **exactly twice**.
 - Courts are assigned so that each player spreads their matches over the courts as evenly as the schedule allows.
 - Buttons appear under a round as soon as all of its scores are valid:
@@ -57,15 +73,17 @@ Open `index.html` in a browser. All data is saved in the browser's `localStorage
 | `index.html` | Page shell |
 | `padel.png` | Icon for the browser tab and the home-screen shortcut |
 | `styles.css` | Styling (light and dark mode) |
+| `i18n.js` | User interface texts in English, Finnish and Swedish |
 | `schedules.js` | Pre-computed, verified whist-tournament schedules plus court balancing |
 | `app.js` | Setup, scoring, standings, final round, persistence |
 | `padel.robot` | Robot Framework UI tests in one browser window, Americano and Mexicano (SeleniumLibrary) |
+
 
 ## Robot Framework tests
 
 ### padel.robot
 
-A test suite (9 tests) that runs all its tests in one browser window and presses **New tournament** after each tournament.
+A test suite (10 tests) that runs all its tests in one browser window and presses **New tournament** after each tournament.
 Every test uses a random number of players, random names from `@{NAMES}` and the default points per match, and selects a random score for one pair per match with the score picker. Every match is logged as
 `Round:number      point  player 1 / player 2   -  player 3 / player 4    point` and the rows are saved to a list.
 
@@ -82,6 +100,7 @@ Each test is a single keyword call; the steps are in the keywords.
 | `Mexicano Tournament With Final` | mexicano | all rounds in order + final |
 | `Mexicano Tournament Without Final` | mexicano | all rounds in order, ended with **End tournament** |
 | `Mexicano Tournament With 1 To 3 Extra Rounds And Final` | mexicano | all rounds + 1–3 extra rounds + final |
+| `Language Selection` | americano | all rounds in order + final |
 
 There is no Mexicano random-order test: Mexicano rounds are paired from the standings, so they can only be played in order.
 
@@ -109,6 +128,13 @@ and the standings only count the rounds played before), check that the next roun
 Mexicano: round 2 is paired from the standings again), play it, end the tournament and check the results.
 The steps are in the keywords `Start Scoring Round`, `Verify Round Is Locked`, `Verify Other Round Is Locked By Scoring`,
 `Dismiss Cancel Scoring` and `Accept Cancel Scoring`.
+
+**Language test** – `Language Selection` (keywords `Check Language Menu` and `Check Language Of Tournament`):
+
+- English is the default; selecting FI, SV and EN from the menu changes the setup page texts and the default
+  player and court name placeholders; the menu closes after a choice, with Escape and with a click outside it
+- an 8-player tournament is started in Finnish with one typed name; switching to Swedish renames the default players
+  and courts and keeps the typed name; the language survives a page reload; English is selected again at the end
 
 The random choices (mode, players, extra rounds, cancelled round) are shown as each test's documentation in the report. Run it with:
 

@@ -37,6 +37,18 @@ ${MATCH_ROWS}           //div[contains(@class,'round-block')]//table[contains(@c
 ${STANDINGS_ROWS}       //table[contains(@class,'standings')]/tbody/tr
 ${ROUND_BLOCKS}         //div[contains(@class,'round-block')]
 ${CANCEL_SCORING}       css:[data-action="cancel-scoring"]
+${LANG_TOGGLE}          id:lang-toggle
+${LANG_LIST}            id:lang-list
+${LANG_CURRENT}         id:lang-current
+
+# Texts per language for the language test
+@{LANGUAGES}            fi    sv    en
+&{TXT_NEW}              fi=Uusi turnaus           sv=Ny turnering          en=New tournament
+&{TXT_GENERATE}         fi=Luo otteluohjelma      sv=Skapa spelschema      en=Generate schedule
+&{TXT_STANDINGS}        fi=Sarjataulukko          sv=Tabell                en=Standings
+&{TXT_PLAYER}           fi=Pelaaja                sv=Spelare               en=Player
+&{TXT_COURT}            fi=Kenttä                 sv=Bana                  en=Court
+&{TXT_CONFIRM_NEW}      fi=Aloitetaanko uusi turnaus?    sv=Starta en ny turnering?    en=Start a new tournament?
 
 
 *** Test Cases ***
@@ -52,7 +64,6 @@ Americano Tournament With 1 To 3 Extra Rounds And Final
 
 Americano Tournament Rounds In Random Order With Final
     Play Tournament    americano    final=${TRUE}    random_order=${TRUE}
-
 
 Americano Cancel Scoring Of Wrong Round
     [Documentation]    A score is entered in a wrong round, which locks the other rounds. "Cancel scoring"
@@ -75,6 +86,12 @@ Mexicano Cancel Scoring Of Started Round
     ...    started and cancelled: its scores are cleared, the standings return to round 1 only and the
     ...    round is paired from the standings again. The round is then played and the tournament ended.
     Play Tournament With Cancelled Round    mexicano
+
+Language Selection
+    [Documentation]    The language menu (top right) switches the app between FI, SV and EN; the choice
+    ...    survives a page reload. Default player names follow the language, typed names stay.
+    Check Language Menu
+    Check Language Of Tournament
 
 
 
@@ -339,14 +356,90 @@ Enter Player Names
     END
 
 Generate Schedule
+    [Documentation]    LANG: language of the app (fi, sv or en) for the confirmation question.
+    [Arguments]    ${lang}=en
     # A saved tournament (after "New tournament") makes the app ask before replacing it.
     ${saved}=    Execute Javascript    return window.localStorage.getItem('${STORAGE_KEY}') !== null;
     Click Button    ${GENERATE_BUTTON}
     IF    ${saved}
         ${question}=    Handle Alert    ACCEPT
-        Should Start With    ${question}    Start a new tournament?
+        Should Start With    ${question}    ${TXT_CONFIRM_NEW}[${lang}]
     END
     Wait Until Element Is Visible    xpath:${MATCH_ROWS}
+
+Check Language Menu
+    [Documentation]    English by default. On the setup page each language changes the texts and the
+    ...    default name placeholders. The menu closes with Escape and with a click outside it.
+    Language Should Be    en
+    FOR    ${lang}    IN    @{LANGUAGES}
+        Select Language    ${lang}
+        Element Text Should Be    css:.setup h2    ${TXT_NEW}[${lang}]
+        Element Text Should Be    ${GENERATE_BUTTON}    ${TXT_GENERATE}[${lang}]
+        Element Attribute Value Should Be    css:input[data-player="0"]    placeholder    ${TXT_PLAYER}[${lang}] 1
+        Element Attribute Value Should Be    css:input[data-court="0"]    placeholder    ${TXT_COURT}[${lang}] 1
+    END
+    Open Language Menu
+    Press Keys    None    ESC
+    Wait Until Element Is Not Visible    ${LANG_LIST}
+    Open Language Menu
+    Click Element    css:.setup h2
+    Wait Until Element Is Not Visible    ${LANG_LIST}
+
+Check Language Of Tournament
+    [Documentation]    Starts an 8-player tournament in Finnish with one typed name. Switching to
+    ...    Swedish renames the default players and keeps the typed name; the language survives a
+    ...    reload. English is selected again and New tournament pressed.
+    ${typed}=    Evaluate    random.choice($NAMES)    modules=random
+    Select Language    fi
+    Select Number Of Players    ${8}
+    Input Text    css:input[data-player="0"]    ${typed}
+    Generate Schedule    fi
+    Tournament Texts Should Be In    fi    ${typed}
+    Select Language    sv
+    Tournament Texts Should Be In    sv    ${typed}
+    Reload Page
+    Wait Until Element Is Visible    xpath:${MATCH_ROWS}
+    Language Should Be    sv
+    Tournament Texts Should Be In    sv    ${typed}
+    Select Language    en
+    Tournament Texts Should Be In    en    ${typed}
+    Start New Tournament
+
+Tournament Texts Should Be In
+    [Documentation]    Standings heading, court names and default player names are in LANG; the typed
+    ...    name is unchanged and no default name of another language is left.
+    [Arguments]    ${lang}    ${typed}
+    Element Text Should Be    css:.standings-col h2    ${TXT_STANDINGS}[${lang}]
+    ${names}=    Get Standings Names
+    List Should Contain Value    ${names}    ${typed}
+    FOR    ${i}    IN RANGE    2    9
+        List Should Contain Value    ${names}    ${TXT_PLAYER}[${lang}] ${i}
+    END
+    FOR    ${other}    IN    @{LANGUAGES}
+        IF    $other != $lang
+            Page Should Not Contain    ${TXT_PLAYER}[${other}] 2
+        END
+    END
+    Page Should Contain    ${TXT_COURT}[${lang}] 1
+
+Open Language Menu
+    Click Button    ${LANG_TOGGLE}
+    Wait Until Element Is Visible    ${LANG_LIST}
+    Element Attribute Value Should Be    ${LANG_TOGGLE}    aria-expanded    true
+
+Select Language
+    [Documentation]    Picks LANG (fi, sv or en) from the hamburger menu; the menu closes.
+    [Arguments]    ${lang}
+    Open Language Menu
+    Click Button    css:#lang-list [data-lang="${lang}"]
+    Wait Until Element Is Not Visible    ${LANG_LIST}
+    Language Should Be    ${lang}
+
+Language Should Be
+    [Arguments]    ${lang}
+    Element Text Should Be    ${LANG_CURRENT}    ${lang.upper()}
+    ${html_lang}=    Execute Javascript    return document.documentElement.lang;
+    Should Be Equal    ${html_lang}    ${lang}
 
 Show Round
     [Documentation]    Opens round ${index} (0-based) from the round buttons.

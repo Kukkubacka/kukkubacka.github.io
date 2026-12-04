@@ -9,6 +9,7 @@
   const DEFAULT_POINTS = { 4: 32, 8: 32, 12: 20, 16: 16 };
   const MAX_PLAYERS = 16;
   const MAX_COURTS = 4;
+  const MAX_POINTS = 99;
   const MODES = { americano: 'Americano', mexicano: 'Mexicano' };
   const DEFAULT_MODE = 'americano';
   /**
@@ -25,6 +26,28 @@
   /** Tournaments saved before the mode option existed are Americano. */
   const isMexicano = () => !!state && state.mode === 'mexicano';
 
+  // ------------------------------------------------------------------ language
+  // Texts are in i18n.js. The chosen language is saved separately from the tournament, so
+  // "Clear saved data" and a new tournament keep it.
+  const { LANGS, STRINGS, DEFAULT_LANG } = window.PadelI18n;
+  const LANG_KEY = 'padel-lang';
+  let lang = loadLang();
+  function loadLang() {
+    try {
+      const l = localStorage.getItem(LANG_KEY);
+      return STRINGS[l] ? l : DEFAULT_LANG;
+    } catch (e) {
+      return DEFAULT_LANG;
+    }
+  }
+  /** Text of the current language with {placeholders} filled in (English when a text is missing). */
+  function t(key, params) {
+    let s = STRINGS[lang][key];
+    if (s === undefined) s = STRINGS.en[key];
+    if (s === undefined) return key;
+    return params ? s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m)) : s;
+  }
+
   /** Persistent tournament state (null when no tournament has been started). */
   let state = load();
   /** UI-only state. selected === null means "follow the current round". */
@@ -39,10 +62,48 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const s = raw ? JSON.parse(raw) : null;
-      return s && s.version === 1 ? s : null;
+      return validState(s) ? s : null;
     } catch (e) {
       return null;
     }
+  }
+
+  /**
+   * Checks the shape of a saved tournament before it is used. localStorage can be changed
+   * outside the app (and for pages opened as files some browsers share it between all local
+   * pages), so anything unexpected – e.g. markup in a score or a huge points value – is
+   * rejected and the app starts with the setup page instead.
+   */
+  function validState(s) {
+    const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+    const isText = (v, max) => typeof v === 'string' && v.length <= max;
+    const isBool = v => v === undefined || typeof v === 'boolean';
+    if (!s || typeof s !== 'object' || s.version !== 1) return false;
+    if (!DEFAULT_POINTS[s.n] || !isInt(s.points, 1, MAX_POINTS)) return false;
+    const n = s.n, courts = n / 4;
+    if (s.name !== undefined && !isText(s.name, 200)) return false;
+    if (s.mode !== undefined && s.mode !== 'americano' && s.mode !== 'mexicano') return false;
+    if (s.finalOrder !== undefined && !Object.prototype.hasOwnProperty.call(FINAL_ORDERS, s.finalOrder)) return false;
+    if (!Array.isArray(s.players) || s.players.length !== n || !s.players.every(p => isText(p, 200))) return false;
+    if (!Array.isArray(s.courts) || s.courts.length !== courts || !s.courts.every(c => isText(c, 200))) return false;
+    if (s.seed !== undefined && s.seed !== null
+      && !(Array.isArray(s.seed) && s.seed.length === n && s.seed.every(p => isInt(p, 0, n - 1)))) return false;
+    if (!isBool(s.ended) || !isBool(s.reopened)) return false;
+    const isPair = p => Array.isArray(p) && p.length === 2 && p.every(x => isInt(x, 0, n - 1));
+    const isScore = v => v === null || v === undefined || isInt(v, 0, s.points);
+    const isMatch = m => m && typeof m === 'object' && isInt(m.court, 0, courts - 1)
+      && isPair(m.a) && isPair(m.b) && isScore(m.sa) && isScore(m.sb);
+    const isMatches = ms => Array.isArray(ms) && ms.length <= courts && ms.every(isMatch);
+    if (s.template !== undefined && s.template !== null
+      && !(Array.isArray(s.template) && s.template.length <= n && s.template.every(isMatches))) return false;
+    if (s.mode !== 'mexicano' && !Array.isArray(s.template)) return false; // Americano rounds repeat the template
+    if (!Array.isArray(s.rounds) || s.rounds.length > 1000) return false;
+    return s.rounds.every(r => r && typeof r === 'object'
+      && (r.kind === 'regular' || r.kind === 'final')
+      && (r.matches === null || isMatches(r.matches))
+      && (r.no === undefined || isInt(r.no, 1, 1000))
+      && (r.cycle === undefined || isInt(r.cycle, 1, 1000))
+      && isBool(r.extra) && isBool(r.ranked));
   }
   function save() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable */ }
@@ -50,8 +111,19 @@
 
   // ------------------------------------------------------------------ helpers
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function defaultPlayerName(i) { return 'Player ' + (i + 1); }
-  function defaultCourtName(i) { return 'Court ' + (i + 1); }
+  function defaultPlayerName(i, l = lang) { return STRINGS[l].player.replace('{n}', i + 1); }
+  function defaultCourtName(i, l = lang) { return STRINGS[l].court.replace('{n}', i + 1); }
+  /**
+   * After a language change, default player and court names of the tournament ("Player 3",
+   * "Pelaaja 3", "Spelare 3" ...) follow the new language; names typed by the user stay.
+   */
+  function relocalizeDefaultNames() {
+    if (!state) return;
+    const isDefault = (name, i, fn) => Object.keys(STRINGS).some(l => name === fn(i, l));
+    state.players = state.players.map((p, i) => (isDefault(p, i, defaultPlayerName) ? defaultPlayerName(i) : p));
+    state.courts = state.courts.map((c, i) => (isDefault(c, i, defaultCourtName) ? defaultCourtName(i) : c));
+    save();
+  }
   /** Value for a name field: default names are left empty so they show as the placeholder. */
   function customName(name, def) { return name && name !== def ? name : ''; }
   const playerName = i => state.players[i];
@@ -221,10 +293,10 @@
 
   /** Parses a score; returns an integer 0..points, null for empty, or NaN when invalid. */
   function parseScore(text) {
-    const t = text.trim();
-    if (t === '') return null;
-    if (!/^\d{1,3}$/.test(t)) return NaN;
-    const v = parseInt(t, 10);
+    const s = text.trim();
+    if (s === '') return null;
+    if (!/^\d{1,2}$/.test(s)) return NaN;
+    const v = parseInt(s, 10);
     return v >= 0 && v <= state.points ? v : NaN;
   }
 
@@ -248,13 +320,13 @@
 
   function roundLabel(i) {
     const r = state.rounds[i];
-    if (r.kind === 'final') return 'Final round';
+    if (r.kind === 'final') return t('finalRound');
     const regularBefore = state.rounds.slice(0, i).filter(x => x.kind === 'regular').length;
-    return 'Round ' + (regularBefore + 1);
+    return t('round', { n: regularBefore + 1 });
   }
   function chipLabel(i) {
     const r = state.rounds[i];
-    if (r.kind === 'final') return 'F';
+    if (r.kind === 'final') return t('chipFinal');
     return String(state.rounds.slice(0, i).filter(x => x.kind === 'regular').length + 1);
   }
 
@@ -266,6 +338,7 @@
 
     renderTopbar();
     renderTitle();
+    renderLangMenu();
     if (ui.mode === 'play') (state.ended ? renderResults : renderPlay)(); else renderSetup();
 
     if (focusKey) {
@@ -299,18 +372,47 @@
   function renderTopbar() {
     if (ui.mode === 'play' && state.ended) {
       topbar.innerHTML = `
-        <button class="btn" data-action="reopen">Back to scoring</button>
-        <button class="btn" data-action="print">Print</button>
-        <button class="btn" data-action="new">New tournament</button>`;
+        <button class="btn" data-action="reopen">${t('backToScoring')}</button>
+        <button class="btn" data-action="print">${t('print')}</button>
+        <button class="btn" data-action="new">${t('newTournament')}</button>`;
     } else if (ui.mode === 'play') {
       topbar.innerHTML = `
-        <button class="btn" data-action="edit">Edit names</button>
-        <button class="btn" data-action="new">New tournament</button>`;
+        <button class="btn" data-action="edit">${t('editNames')}</button>
+        <button class="btn" data-action="new">${t('newTournament')}</button>`;
     } else if (ui.mode === 'edit') {
-      topbar.innerHTML = `<button class="btn" data-action="cancel-edit">Back to tournament</button>`;
+      topbar.innerHTML = `<button class="btn" data-action="cancel-edit">${t('backToTournament')}</button>`;
     } else {
-      topbar.innerHTML = state ? `<button class="btn" data-action="cancel-edit">Back to tournament</button>` : '';
+      topbar.innerHTML = state ? `<button class="btn" data-action="cancel-edit">${t('backToTournament')}</button>` : '';
     }
+  }
+
+  // ---- language menu (hamburger, top right corner)
+  const langMenuOpen = () => !document.getElementById('lang-list').hidden;
+  function renderLangMenu() {
+    document.documentElement.lang = lang;
+    const toggle = document.getElementById('lang-toggle');
+    toggle.setAttribute('aria-label', t('language'));
+    toggle.title = t('language');
+    document.getElementById('lang-current').textContent = lang.toUpperCase();
+    document.getElementById('lang-list').innerHTML = LANGS.map(l => `
+      <button type="button" role="menuitemradio" aria-checked="${l.code === lang}" data-action="lang" data-lang="${l.code}"
+        class="${l.code === lang ? 'active' : ''}"><span class="lang-code">${l.code.toUpperCase()}</span>${esc(l.label)}</button>`).join('');
+  }
+  function setLangMenu(open, focusToggle) {
+    const list = document.getElementById('lang-list');
+    const toggle = document.getElementById('lang-toggle');
+    list.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) (list.querySelector('.active') || list.querySelector('button')).focus();
+    else if (focusToggle) toggle.focus();
+  }
+  function setLanguage(code) {
+    if (!STRINGS[code]) return;
+    lang = code;
+    try { localStorage.setItem(LANG_KEY, code); } catch (e) { /* storage unavailable */ }
+    relocalizeDefaultNames();
+    setLangMenu(false, true);
+    render();
   }
 
   // ---- setup / edit
@@ -322,60 +424,56 @@
     // Americano: the pair selection is used for the final only, so it can change until the final
     // starts. Mexicano: it pairs every round, so it is fixed once the first score is entered.
     const orderLocked = editing && (mexicano ? anyScores() : hasFinal());
-    const orderLockedMsg = mexicano
-      ? 'The pair selection cannot be changed after scores have been entered'
-      : 'The pair selection cannot be changed after the final round has been started';
+    const orderLockedMsg = t(mexicano ? 'orderLockedMexicano' : 'orderLockedAmericano');
     const courts = d.n / 4;
     const hint = mexicano
-      ? `${d.n - 1} rounds + final round. Round 1 follows the player order; every later round is paired
-          from the current standings (${FINAL_ORDERS[d.finalOrder].notice}, …).`
-      : `${d.n - 1} rounds (Every player partners every other player exactly once
-          and meets every opponent exactly twice) + final round.`;
+      ? t('hintMexicano', { rounds: d.n - 1, notice: FINAL_ORDERS[d.finalOrder].notice })
+      : t('hintAmericano', { rounds: d.n - 1 });
 
     app.innerHTML = `
       <section class="card setup">
-        <h2>${editing ? 'Edit tournament' : 'New tournament'}</h2>
+        <h2>${t(editing ? 'editTournament' : 'newTournament')}</h2>
         <div class="field-row">
           <div class="field field-wide">
-            <label for="tournament-name">Tournament name</label>
-            <input id="tournament-name" class="text-input" maxlength="60" placeholder="e.g. Friday Padel"
+            <label for="tournament-name">${t('tournamentName')}</label>
+            <input id="tournament-name" class="text-input" maxlength="60" placeholder="${esc(t('tournamentNamePlaceholder'))}"
               value="${esc(d.name)}" autocomplete="off">
           </div>
           <div class="field">
-            <span class="label">Playing mode</span>
-            <div class="segmented" role="group" aria-label="Playing mode">
+            <span class="label">${t('playingMode')}</span>
+            <div class="segmented" role="group" aria-label="${esc(t('playingMode'))}">
               ${Object.entries(MODES).map(([key, label]) => `<button type="button" data-action="mode" data-mode="${key}"
-                  class="${key === d.mode ? 'active' : ''}" ${editing ? 'disabled title="The playing mode cannot be changed after the tournament has started"' : ''}>${label}</button>`).join('')}
+                  class="${key === d.mode ? 'active' : ''}" ${editing ? `disabled title="${esc(t('modeLocked'))}"` : ''}>${label}</button>`).join('')}
             </div>
           </div>
         </div>
         <div class="field-row align-top">
           <div class="field">
-            <span class="label">Players</span>
-            <div class="segmented" role="group" aria-label="Number of players">
+            <span class="label">${t('players')}</span>
+            <div class="segmented" role="group" aria-label="${esc(t('numberOfPlayers'))}">
               ${PLAYER_COUNTS.map(n => `<button type="button" data-action="count" data-n="${n}"
                   class="${n === d.n ? 'active' : ''}" ${editing ? 'disabled' : ''}>${n}</button>`).join('')}
             </div>
             ${editing ? '' : `
-            <label class="checkbox"><input type="checkbox" id="shuffle" ${d.shuffle ? 'checked' : ''}> Shuffle players randomly</label>`}
+            <label class="checkbox"><input type="checkbox" id="shuffle" ${d.shuffle ? 'checked' : ''}> ${t('shuffle')}</label>`}
           </div>
           <div class="field">
-            <label for="points">Points per match</label>
-            <input id="points" class="text-input points-input" inputmode="numeric" value="${d.points}"
-              ${pointsLocked ? 'disabled title="Points cannot be changed after scores have been entered"' : ''}>
+            <label for="points">${t('pointsPerMatch')}</label>
+            <input id="points" class="text-input points-input" inputmode="numeric" maxlength="2" value="${esc(d.points)}"
+              ${pointsLocked ? `disabled title="${esc(t('pointsLocked'))}"` : ''}>
           </div>
           <div class="field">
-            <span class="label">Pair selection${mexicano ? ' (every round)' : ' (final round)'}</span>
-            <div class="segmented" role="group" aria-label="Pair selection">
+            <span class="label">${t(mexicano ? 'pairSelectionEveryRound' : 'pairSelectionFinal')}</span>
+            <div class="segmented" role="group" aria-label="${esc(t('pairSelection'))}">
               ${Object.entries(FINAL_ORDERS).map(([key, o]) => `<button type="button" data-action="final-order" data-order="${key}"
-                  class="${key === d.finalOrder ? 'active' : ''}" ${orderLocked ? `disabled title="${orderLockedMsg}"` : ''}>${o.label}</button>`).join('')}
+                  class="${key === d.finalOrder ? 'active' : ''}" ${orderLocked ? `disabled title="${esc(orderLockedMsg)}"` : ''}>${o.label}</button>`).join('')}
             </div>
           </div>
-          <div class="field"><span class="label">Courts</span><div class="static-value">${courts}</div></div>
+          <div class="field"><span class="label">${t('courts')}</span><div class="static-value">${courts}</div></div>
         </div>
-        <p class="hint">${hint}</p>
+        <p class="hint">${esc(hint)}</p>
 
-        <h3>Players</h3>
+        <h3>${t('players')}</h3>
         <div class="name-grid">
           ${d.players.slice(0, d.n).map((p, i) => `
             <div class="numbered"><span>${i + 1}</span>
@@ -383,7 +481,7 @@
             </div>`).join('')}
         </div>
 
-        <h3>Courts</h3>
+        <h3>${t('courts')}</h3>
         <div class="name-grid">
           ${d.courts.slice(0, courts).map((c, i) => `
             <div class="numbered"><span>${i + 1}</span>
@@ -393,8 +491,8 @@
 
         <div class="error-msg" id="setup-error"></div>
         <div class="actions">
-          ${state ? `<button class="btn" data-action="cancel-edit">Cancel</button>` : ''}
-          <button class="btn primary" data-action="${editing ? 'save-edit' : 'start'}">${editing ? 'Save' : 'Generate schedule'}</button>
+          ${state ? `<button class="btn" data-action="cancel-edit">${t('cancel')}</button>` : ''}
+          <button class="btn primary" data-action="${editing ? 'save-edit' : 'start'}">${t(editing ? 'save' : 'generateSchedule')}</button>
         </div>
       </section>`;
     updateNameValidation();
@@ -413,18 +511,25 @@
     return dups;
   }
 
+  /** Indices of player fields whose name contains "&" (the pairs are shown as "name & name"). */
+  function ampPlayers(d) {
+    return new Set(d.players.slice(0, d.n).map((p, i) => (p.includes('&') ? i : -1)).filter(i => i !== -1));
+  }
+
   /**
-   * Live check while names are typed: duplicates are marked red, a message names them and
-   * the Generate/Save button stays disabled until every name is unique.
+   * Live check while names are typed: duplicates and names with "&" are marked red, a message
+   * names them and the Generate/Save button stays disabled until every name is valid.
    */
   function updateNameValidation() {
     const d = ui.draft;
     const dups = duplicatePlayers(d);
+    const amps = ampPlayers(d);
     app.querySelectorAll('input[data-player]').forEach(el => {
-      const bad = dups.has(+el.dataset.player);
+      const i = +el.dataset.player;
+      const bad = dups.has(i) || amps.has(i);
       el.classList.toggle('invalid', bad);
       el.setAttribute('aria-invalid', bad ? 'true' : 'false');
-      el.title = bad ? 'This name is already used by another player' : '';
+      el.title = amps.has(i) ? t('ampNotAllowed') : dups.has(i) ? t('nameUsed') : '';
     });
     // One entry per duplicated name (case-insensitive), spelled as in the first field using it.
     const byKey = new Map();
@@ -435,19 +540,22 @@
     const names = [...byKey.values()];
     const msg = document.getElementById('setup-error');
     if (msg) {
-      msg.textContent = names.length
-        ? `Each player needs a unique name – used more than once: ${names.map(n => `"${n}"`).join(', ')}.`
-        : '';
+      const ampNames = [...amps].sort((a, b) => a - b).map(i => effectivePlayerName(d.players[i], i));
+      msg.textContent = [
+        names.length ? t('duplicateNames', { names: names.map(n => `"${n}"`).join(', ') }) : '',
+        ampNames.length ? t('ampInNames', { names: ampNames.map(n => `"${n}"`).join(', ') }) : '',
+      ].filter(Boolean).join(' ');
     }
     const btn = app.querySelector('.setup .btn.primary');
-    if (btn) btn.disabled = names.length > 0;
+    if (btn) btn.disabled = names.length > 0 || amps.size > 0;
   }
 
   function validateDraft(d) {
     const pts = String(d.points).trim();
-    if (!/^\d+$/.test(pts) || +pts < 1 || +pts > 999) return 'Points per match must be a whole number between 1 and 999.';
+    if (!/^\d+$/.test(pts) || +pts < 1 || +pts > MAX_POINTS) return t('pointsInvalid');
     d.points = +pts;
-    if (duplicatePlayers(d).size) return 'Each player needs a unique name.';
+    if (duplicatePlayers(d).size) return t('uniqueNames');
+    if (ampPlayers(d).size) return t('ampNotAllowed');
     return null;
   }
 
@@ -462,15 +570,15 @@
       <div class="layout">
         <section class="card pairs-col">
           <div class="pairs-head">
-            <h2>Pairings &amp; scores</h2>
-            <button class="btn small" data-action="toggle-all">${ui.showAll ? 'Show one round' : 'Show all rounds'}</button>
+            <h2>${esc(t('pairingsAndScores'))}</h2>
+            <button class="btn small" data-action="toggle-all">${t(ui.showAll ? 'showOneRound' : 'showAllRounds')}</button>
           </div>
           ${ui.showAll ? '' : `<nav class="round-nav" id="round-nav">${roundNav(cur, sel)}</nav>`}
           ${blocks}
           <div id="round-actions">${roundActions(ui.showAll ? last : sel)}</div>
         </section>
         <aside class="card standings-col">
-          <h2>Standings</h2>
+          <h2>${t('standings')}</h2>
           <div id="standings">${standingsTable()}</div>
         </aside>
       </div>`;
@@ -505,23 +613,23 @@
     const wrap = (inner, hint) => `<div class="actions">${hint ? `<span class="hint actions-hint">${hint}</span>` : ''}${inner}</div>`;
     // Reopened with "Back to scoring": the tournament was already ended, so the button saves the
     // corrections and returns to the results.
-    const endLabel = state.reopened ? 'Save' : 'End tournament';
-    const endTitle = state.reopened ? ' title="Save the changes and return to the results"' : '';
+    const endLabel = t(state.reopened ? 'save' : 'endTournament');
+    const endTitle = state.reopened ? ` title="${esc(t('saveTitle'))}"` : '';
     const endBtn = `<button class="btn${state.reopened ? ' primary' : ''}" id="end-tournament" data-action="end-tournament"${endTitle}>${endLabel}</button>`;
     // While reopened, "Save" is the main button; the others are shown as normal buttons.
     const main = state.reopened ? 'btn' : 'btn primary';
 
     if (!done) {
       return i === last && r.extra
-        ? wrap('<button class="btn primary" id="start-final" data-action="start-final" disabled>Start final round</button>',
-          'Enter all scores of this round to start the final.')
+        ? wrap(`<button class="btn primary" id="start-final" data-action="start-final" disabled>${t('startFinal')}</button>`,
+          t('startFinalHint'))
         : '';
     }
     if (open !== -1) {
       // Rounds still unplayed: go to the next one after this round (or the first one before it).
       const next = state.rounds.findIndex((_, k) => k > i && !roundDone(k));
       const target = next === -1 ? open : next;
-      return wrap(`${endBtn}<button class="${main}" id="next-round" data-action="next-round" data-r="${target}">Next round: ${roundLabel(target)} →</button>`);
+      return wrap(`${endBtn}<button class="${main}" id="next-round" data-action="next-round" data-r="${target}">${t('nextRound', { round: roundLabel(target) })}</button>`);
     }
     if (lastRound.kind === 'final') {
       return wrap(`<button class="btn primary" id="end-tournament" data-action="end-tournament"${endTitle}>${endLabel}</button>`);
@@ -529,13 +637,13 @@
     if (lastRound.extra) {
       return wrap(`
         ${endBtn}
-        <button class="btn" id="next-round" data-action="next-round" data-r="${last + 1}">Next extra round →</button>
-        <button class="${main}" id="start-final" data-action="start-final">Start final round</button>`);
+        <button class="btn" id="next-round" data-action="next-round" data-r="${last + 1}">${t('nextExtraRound')}</button>
+        <button class="${main}" id="start-final" data-action="start-final">${t('startFinal')}</button>`);
     }
     return wrap(`
         ${endBtn}
-        <button class="btn" id="continue" data-action="continue">Continue playing${isMexicano() ? '' : ' (restart from round 1)'}</button>
-        <button class="${main}" id="start-final" data-action="start-final">Start final round →</button>`);
+        <button class="btn" id="continue" data-action="continue">${t(isMexicano() ? 'continuePlaying' : 'continueRestart')}</button>
+        <button class="${main}" id="start-final" data-action="start-final">${t('startFinal')} →</button>`);
   }
 
   function roundNav(cur, sel) {
@@ -546,9 +654,9 @@
   }
 
   function statusBadge(i, cur) {
-    if (roundDone(i)) return `<span class="badge done" data-badge="${i}">Completed</span>`;
-    if (i === cur) return `<span class="badge live" data-badge="${i}">Now playing</span>`;
-    return `<span class="badge" data-badge="${i}">Upcoming</span>`;
+    if (roundDone(i)) return `<span class="badge done" data-badge="${i}">${t('completed')}</span>`;
+    if (i === cur) return `<span class="badge live" data-badge="${i}">${t('nowPlaying')}</span>`;
+    return `<span class="badge" data-badge="${i}">${t('upcoming')}</span>`;
   }
 
   function roundBlock(i, cur) {
@@ -557,17 +665,15 @@
     const editable = canEnterScores(i);
     const badge = statusBadge(i, cur);
     const cycle = r.extra
-      ? `<span class="badge">Extra round${isMexicano() ? '' : ` · schedule round ${r.no}`}</span>` : '';
+      ? `<span class="badge">${isMexicano() ? t('extraRound') : t('scheduleRound', { n: r.no })}</span>` : '';
     let notice = '';
     const busy = otherRoundInProgress(i);
     if (busy !== -1) {
-      notice = `<p class="notice">${esc(roundLabel(busy))} is being scored – finish it before entering scores here.
-        <button type="button" class="link-btn" data-action="select" data-r="${busy}">Go to ${esc(roundLabel(busy))}</button></p>`;
+      notice = `<p class="notice">${esc(t('beingScored', { round: roundLabel(busy) }))}
+        <button type="button" class="link-btn" data-action="select" data-r="${busy}">${esc(t('goTo', { round: roundLabel(busy) }))}</button></p>`;
     } else if (isRanked(r) && !r.matches) {
-      const what = r.kind === 'final' ? 'Final pairings' : 'Pairings';
-      notice = editable
-        ? `<p class="notice">${what} from the standings: ${finalOrder().notice}, … They are fixed once the first score is entered.</p>`
-        : '<p class="notice">Provisional pairings – this round is set from the standings once all previous rounds are complete.</p>';
+      const what = r.kind === 'final' ? 'finalPairingsFromStandings' : 'pairingsFromStandings';
+      notice = `<p class="notice">${esc(editable ? t(what, { notice: finalOrder().notice }) : t('provisional'))}</p>`;
     }
 
     const rows = matches.map((m, mi) => {
@@ -576,10 +682,10 @@
       const bCls = done ? (m.sb > m.sa ? 'win' : m.sb < m.sa ? 'loss' : '') : '';
       // inputmode="none": tapping opens the score picker instead of the on-screen keyboard;
       // a physical keyboard can still type the score.
-      const inp = (side, v) => `<input class="score" inputmode="none" autocomplete="off" maxlength="3"
+      const inp = (side, v) => `<input class="score" inputmode="none" autocomplete="off" maxlength="2"
           data-r="${i}" data-m="${mi}" data-s="${side}" data-key="${i}-${mi}-${side}"
           value="${v === null ? '' : v}" placeholder="–" ${editable ? '' : 'disabled'}
-          aria-label="${esc(state.courts[m.court])}, score for ${side === 'a' ? 'left' : 'right'} pair">`;
+          aria-label="${esc(t(side === 'a' ? 'scoreLeft' : 'scoreRight', { court: state.courts[m.court] }))}">`;
       return `<tr>
           <td class="court">${esc(state.courts[m.court])}</td>
           <td class="pair ${aCls}">${pairNames(m.a)}</td>
@@ -594,12 +700,12 @@
         ${notice}
         <table class="match-table scoring">
           <colgroup><col class="col-court"><col><col class="col-scores"><col></colgroup>
-          <thead><tr><th>Court</th><th>Pair</th><th class="center">Score</th><th class="num">Pair</th></tr></thead>
+          <thead><tr><th>${t('colCourt')}</th><th>${t('colPair')}</th><th class="center">${t('colScore')}</th><th class="num">${t('colPair')}</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         ${roundStarted(i) ? `<div class="actions cancel-scoring">
-          <span class="hint actions-hint">Started the wrong round? Cancel clears this round's scores.</span>
-          <button class="btn danger" data-action="cancel-scoring" data-r="${i}">Cancel scoring</button>
+          <span class="hint actions-hint">${esc(t('cancelHint'))}</span>
+          <button class="btn danger" data-action="cancel-scoring" data-r="${i}">${t('cancelScoring')}</button>
         </div>` : ''}
       </div>`;
   }
@@ -609,9 +715,9 @@
     const rank = ranking(state.rounds.length);
     const podium = rank.slice(0, 3).map((s, k) => `
         <div class="podium-place p${k + 1}">
-          <div class="podium-rank">${['1st', '2nd', '3rd'][k]}</div>
+          <div class="podium-rank">${t('place' + (k + 1))}</div>
           <div class="podium-name" title="${esc(s.name)}">${esc(s.name)}</div>
-          <div class="podium-pts">${s.pf} pts</div>
+          <div class="podium-pts">${t('pts', { n: s.pf })}</div>
         </div>`).join('');
 
     const games = state.rounds.map((r, i) => {
@@ -626,7 +732,7 @@
           </tr>`;
       }).join('');
       if (!rows) return '';
-      const extra = r.extra ? '<span class="badge">Extra round</span>' : '';
+      const extra = r.extra ? `<span class="badge">${t('extraRound')}</span>` : '';
       return `<div class="round-block">
           <div class="round-title"><h3>${roundLabel(i)}</h3>${extra}</div>
           <table class="match-table scoring results">
@@ -639,11 +745,11 @@
     app.innerHTML = `
       <div class="layout results-layout">
         <section class="card pairs-col">
-          <h2>Played games</h2>
+          <h2>${t('playedGames')}</h2>
           ${games}
         </section>
         <aside class="card standings-col">
-          <h2>Final results</h2>
+          <h2>${t('finalResults')}</h2>
           <div class="podium">${podium}</div>
           <div id="standings">${standingsTable()}</div>
         </aside>
@@ -671,20 +777,28 @@
         </tr>`;
     }).join('');
     return `<table class="standings">
-        <thead><tr><th>#</th><th>Player</th>
-          ${tipHeader('Pts', "Points: total of the points scored by the player's pair in each match")}
-          ${tipHeader('M', 'Matches played')}
-          ${tipHeader('W-D-L', 'Won – drawn – lost matches')}
-          ${tipHeader('+/-', 'Point difference: points scored minus points conceded')}</tr></thead>
+        <thead><tr><th>#</th><th>${t('colPlayer')}</th>
+          ${tipHeader(t('colPts'), t('tipPts'))}
+          ${tipHeader(t('colM'), t('tipM'))}
+          ${tipHeader(t('colWDL'), t('tipWDL'))}
+          ${tipHeader(t('colDiff'), t('tipDiff'))}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="hint">${state.points} points per match · ties broken by wins, then point difference.</p>
+      <p class="hint">${t('standingsHint', { points: state.points })}</p>
       <div class="storage-actions">
-        <button class="btn small danger" id="clear-storage" data-action="clear-storage">Clear saved data</button>
+        <button class="btn small danger" id="clear-storage" data-action="clear-storage">${t('clearSavedData')}</button>
       </div>`;
   }
 
   // ------------------------------------------------------------------ events
+  // The language menu closes on a click outside it and on Escape.
+  document.addEventListener('click', e => {
+    if (langMenuOpen() && !e.target.closest('#lang-menu')) setLangMenu(false);
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && langMenuOpen()) { e.preventDefault(); setLangMenu(false, true); }
+  });
+
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
@@ -709,7 +823,7 @@
       case 'start': {
         const err = validateDraft(ui.draft);
         if (err) { document.getElementById('setup-error').textContent = err; return; }
-        if (state && !confirm('Start a new tournament? The current tournament and its scores will be lost.')) return;
+        if (state && !confirm(t('confirmNew'))) return;
         startTournament(ui.draft);
         ui.mode = 'play'; ui.selected = null; ui.showAll = false;
         render();
@@ -788,8 +902,7 @@
         render();
         break;
       case 'clear-storage':
-        if (!confirm('Are you sure you want to clear the saved data?\n\n'
-          + 'The current tournament, its players and all scores will be deleted. This cannot be undone.')) return;
+        if (!confirm(t('confirmClear'))) return;
         try { localStorage.removeItem(STORAGE_KEY); sessionStorage.clear(); } catch (e) { /* storage unavailable */ }
         state = null;
         ui.mode = 'setup'; ui.selected = null; ui.showAll = false;
@@ -806,13 +919,19 @@
         const i = +btn.dataset.r;
         const r = state.rounds[i];
         if (!r || !roundStarted(i)) return;
-        if (!confirm(`Cancel scoring ${roundLabel(i)}? All scores entered in this round will be cleared.`)) return;
+        if (!confirm(t('confirmCancelScoring', { round: roundLabel(i) }))) return;
         r.matches.forEach(m => { m.sa = m.sb = null; });
         if (isRanked(r)) r.matches = null; // an untouched ranked round follows the standings again
         save();
         render();
         break;
       }
+      case 'lang-menu':
+        setLangMenu(!langMenuOpen());
+        break;
+      case 'lang':
+        setLanguage(btn.dataset.lang);
+        break;
       case 'select': {
         const i = +btn.dataset.r;
         ui.selected = i === currentRoundIndex() ? null : i;
@@ -832,28 +951,28 @@
   }
 
   document.addEventListener('input', e => {
-    const t = e.target;
+    const el = e.target;
     if (ui.mode !== 'play') {
-      if (t.dataset.player !== undefined) { ui.draft.players[+t.dataset.player] = t.value; updateNameValidation(); }
-      else if (t.dataset.court !== undefined) ui.draft.courts[+t.dataset.court] = t.value;
-      else if (t.id === 'points') ui.draft.points = t.value;
-      else if (t.id === 'tournament-name') { ui.draft.name = t.value; renderTitle(); }
-      else if (t.id === 'shuffle') ui.draft.shuffle = t.checked;
+      if (el.dataset.player !== undefined) { ui.draft.players[+el.dataset.player] = el.value; updateNameValidation(); }
+      else if (el.dataset.court !== undefined) ui.draft.courts[+el.dataset.court] = el.value;
+      else if (el.id === 'points') ui.draft.points = el.value;
+      else if (el.id === 'tournament-name') { ui.draft.name = el.value; renderTitle(); }
+      else if (el.id === 'shuffle') ui.draft.shuffle = el.checked;
       return;
     }
-    if (!t.classList.contains('score')) return;
+    if (!el.classList.contains('score')) return;
 
-    const ri = +t.dataset.r, mi = +t.dataset.m, side = t.dataset.s;
+    const ri = +el.dataset.r, mi = +el.dataset.m, side = el.dataset.s;
     if (!canEnterScores(ri)) { scheduleRender(); return; } // another round is being scored
-    const v = parseScore(t.value);
+    const v = parseScore(el.value);
     const other = app.querySelector(`[data-key="${ri}-${mi}-${side === 'a' ? 'b' : 'a'}"]`);
     if (Number.isNaN(v)) {
-      t.classList.add('invalid');
-      t.title = `Enter a whole number between 0 and ${state.points}`;
+      el.classList.add('invalid');
+      el.title = t('invalidScore', { points: state.points });
       return; // invalid input is never stored; it is reverted when the field loses focus
     }
-    t.classList.remove('invalid');
-    t.title = '';
+    el.classList.remove('invalid');
+    el.title = '';
     if (other) { other.classList.remove('invalid'); other.value = v === null ? '' : String(state.points - v); }
     // Stay on the round being scored; moving on is done with the "Next round" button.
     if (!ui.showAll && ui.selected === null) ui.selected = ri;
@@ -909,14 +1028,14 @@
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="score-modal-title" tabindex="-1">
         <div class="modal-head">
           <h3 id="score-modal-title">${esc(roundLabel(ri))} · ${esc(state.courts[m.court])}</h3>
-          <button type="button" class="modal-close" data-pick-close aria-label="Close">×</button>
+          <button type="button" class="modal-close" data-pick-close aria-label="${esc(t('close'))}">×</button>
         </div>
-        <p class="modal-pairs"><strong class="picked-team">${names(own)}</strong> <span class="vs">vs</span> ${names(opp)}</p>
-        <p class="hint">Points for <strong class="picked-team">${names(own)}</strong> · the other pair gets the rest of ${state.points}.</p>
+        <p class="modal-pairs"><strong class="picked-team">${names(own)}</strong> <span class="vs">${t('vs')}</span> ${names(opp)}</p>
+        <p class="hint">${t('pickerHintHtml', { pair: `<strong class="picked-team">${names(own)}</strong>`, points: state.points })}</p>
         <div class="score-grid">${buttons}</div>
         <div class="modal-actions">
-          ${current !== null ? '<button type="button" class="btn danger" data-pick-clear>Clear score</button>' : ''}
-          <button type="button" class="btn" data-pick-close>Cancel</button>
+          ${current !== null ? `<button type="button" class="btn danger" data-pick-clear>${t('clearScore')}</button>` : ''}
+          <button type="button" class="btn" data-pick-close>${t('cancel')}</button>
         </div>
       </div>`;
     document.body.appendChild(el);
@@ -1044,7 +1163,7 @@
     const pad = v => String(v).padStart(2, '0');
     const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     if (!state || ui.mode !== 'play') return `Padel App ${date}`;
-    const what = state.ended ? 'results' : 'standings';
+    const what = t(state.ended ? 'printResults' : 'printStandings');
     const title = `${state.name ? state.name + ' - ' : ''}${MODES[state.mode || DEFAULT_MODE]} ${what} ${date}`;
     return toFileName(title);
   }
