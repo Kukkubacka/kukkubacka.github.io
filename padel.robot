@@ -63,6 +63,7 @@ Americano Tournament With 1 To 3 Extra Rounds And Final
     Play Tournament    americano    final=${TRUE}    extra_rounds=${extra}
 
 Americano Tournament Rounds In Random Order With Final
+    [Tags]    demo
     Play Tournament    americano    final=${TRUE}    random_order=${TRUE}
 
 Americano Cancel Scoring Of Wrong Round
@@ -269,9 +270,12 @@ Verify Round Is Locked
 Verify Other Round Is Locked By Scoring
     [Documentation]    While ${scored} is being scored, round ${round} is locked and links back to it.
     [Arguments]    ${round}    ${scored}
-    Show Round    ${round}
+    Click Button    css:button[data-action="toggle-all"]
     Page Should Contain    Round ${scored + 1} is being scored
-    Verify Round Is Locked    ${round}
+    Element Should Be Disabled    css:.round-block[data-round="${round}"] input.score[data-m="0"][data-s="a"]
+    Page Should Not Contain Element
+    ...    css:.round-block[data-round="${round}"] [data-action="cancel-scoring"]
+    Click Button    css:button[data-action="toggle-all"]
     Show Round    ${scored}
 
 Dismiss Cancel Scoring
@@ -343,7 +347,7 @@ Verify Every Player Plays Once Per Round
     [Arguments]    ${games}    ${names}
     ${rounds}=    Evaluate    sorted({g.split('|')[0] for g in $games})
     FOR    ${round}    IN    @{rounds}
-        ${in_round}=    Evaluate    [p for g in $games if g.split('|')[0] == $round for p in g.split('|')[1:]]
+        ${in_round}=    Evaluate    [p for g in $games if g.split('|')[0] == '${round}' for p in g.split('|')[1:]]
         Lists Should Be Equal    ${in_round}    ${names}    ignore_order=${TRUE}
         ...    msg=${round}: not every player played exactly once
     END
