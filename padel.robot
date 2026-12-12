@@ -71,6 +71,24 @@ Americano Cancel Scoring Of Wrong Round
     ...    clears the round and unlocks the other rounds. Round 1 is then played and the tournament ended.
     Play Tournament With Cancelled Round    americano
 
+Single Round View Shows The Ongoing Round
+    [Documentation]    After scoring an out-of-order round in the all-rounds view, switching to one
+    ...    round keeps the ongoing round visible instead of showing the first unplayed round.
+    ${names}=    Evaluate    random.sample($NAMES, 8)    modules=random
+    ${points}=    Set Up Tournament    americano    ${8}    ${names}
+    Click Button    css:button[data-action="toggle-all"]
+    ${round_count}=    Get Element Count    ${ROUND_BLOCKS}
+    Should Be Equal As Integers    ${round_count}    7
+    Select Score    css:input.score[data-r="1"][data-m="0"][data-s="a"]    1
+    Element Should Be Visible    css:.round-block[data-round="1"] [data-action="cancel-scoring"]
+    Click Button    css:button[data-action="toggle-all"]
+    ${round_count}=    Get Element Count    ${ROUND_BLOCKS}
+    Should Be Equal As Integers    ${round_count}    1
+    Page Should Contain Element    css:.round-block[data-round="1"]
+    Page Should Not Contain Element    css:.round-block[data-round="0"]
+    Element Attribute Value Should Be    css:#round-nav .chip.selected    data-r    1
+    Start New Tournament
+
 Mexicano Tournament With Final
     Play Tournament    mexicano    final=${TRUE}
 

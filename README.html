@@ -1,0 +1,213 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Padel App – README</title><style>
+@page { size: A4; margin: 18mm 16mm; }
+body { font: 10.5pt/1.5 "Segoe UI", Arial, sans-serif; color: #1a1a1a; }
+h1 { font-size: 22pt; border-bottom: 2px solid #2e7d32; padding-bottom: 4px; margin-top: 0; }
+h2 { font-size: 15pt; color: #2e7d32; margin-top: 22px; border-bottom: 1px solid #ddd; padding-bottom: 2px; }
+h3 { font-size: 12pt; margin-top: 16px; }
+code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f2f4f2; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f2f4f2; padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9.5pt; page-break-inside: avoid; }
+th, td { border: 1px solid #ccc; padding: 4px 7px; text-align: left; vertical-align: top; }
+th { background: #e8f2e8; }
+li { margin: 2px 0; } h2, h3 { page-break-after: avoid; }
+</style></head><body><h1>Padel App</h1>
+<p>Match scheduler and score keeper for Padel Americano and Mexicano tournaments. Plain HTML/CSS/JS with no build step and no dependencies.</p>
+<h2>Run</h2>
+<p>Open <code>index.html</code> in a browser. All data is saved in the browser's <code>localStorage</code>, so a page reload keeps the tournament.
+<strong>Clear saved data</strong> at the bottom of the standings deletes the saved tournament after a confirmation and returns to the setup page.</p>
+<h2>Security</h2>
+<p>The app has no server, login, cookies, network calls or third-party code; data never leaves the browser.</p>
+<ul>
+<li>Names typed by the user are HTML-escaped wherever they are shown.</li>
+<li>A saved tournament is checked when it is loaded (player and court counts, points 1–99, scores 0–points,
+  round structure). Anything unexpected is discarded and the setup page is shown instead.</li>
+<li><code>index.html</code> sets a Content-Security-Policy that allows only the app's own scripts, styles and images,
+  so injected inline script cannot run.</li>
+<li>When hosting the app on a web server, serve it over HTTPS.</li>
+</ul>
+<h2>Features</h2>
+<ul>
+<li>
+<p><strong>Language</strong>: the menu (☰) in the top right corner switches the whole app between <strong>FI</strong> (Suomi), <strong>SV</strong> (Svenska) and <strong>EN</strong> (English, default).
+  The choice is saved in the browser (also kept by <strong>Clear saved data</strong>). Default player and court names ("Player 1", "Court 1")
+  follow the language; names typed by the user stay as they are. All texts are in <code>i18n.js</code>.</p>
+</li>
+<li>
+<p>The setup page asks for a <strong>tournament name</strong> (optional) and the <strong>playing mode</strong>:</p>
+</li>
+<li><strong>Americano</strong> (default): a fixed schedule, described below.</li>
+<li><strong>Mexicano</strong>: every round is paired from the current standings, in groups of four, using the <strong>Pair selection</strong>.
+    Round 1 follows the player order (shuffled when <em>Shuffle players randomly</em> is on).
+    Each round's pairs are fixed once its first score is entered.
+    A Mexicano tournament has red backgrounds instead of green.</li>
+</ul>
+<p>The name and mode are shown in the header and the name in the browser tab.
+  The name can be changed under <strong>Edit names</strong>; the mode cannot be changed after the tournament has started.
+- 4, 8, 12 or 16 players (1–4 courts). Players and courts can be named and renamed during play.
+  Player names must be unique and cannot contain <code>&amp;</code> (pairs are shown as "name &amp; name").
+- Points per match are configurable. Defaults: 4 → 32, 8 → 32, 12 → 20, 16 → 16. Maximum 99.
+- <code>n − 1</code> regular rounds. In Americano every player partners every other player <strong>exactly once</strong> and plays against every other player <strong>exactly twice</strong>.
+- Courts are assigned so that each player spreads their matches over the courts as evenly as the schedule allows.
+- Buttons appear under a round as soon as all of its scores are valid:
+  - <strong>Next round</strong> moves to the next unplayed round.
+  - When every round has been played you can choose <strong>Continue playing</strong> or <strong>Start final round</strong>.
+    Rounds can be played in any order (pick a round from the round buttons); these buttons appear under whichever round is completed last.
+    Once a round's first score is entered, that round must be completed before scores can be entered in any other round
+    (the other rounds show a notice with a link back to it; clearing the round's scores unlocks them again).
+    While a round is being scored it shows <strong>Cancel scoring</strong>, which clears all of that round's scores after a confirmation
+    (for when scores were started in the wrong round).
+    Continuing adds extra rounds; in Americano they repeat the schedule from round 1.
+  - Every extra round has <strong>Start final round</strong>, enabled once that round is complete, and <strong>Next extra round</strong>.
+  - <strong>End tournament</strong> is shown under every completed round, so the tournament can be stopped at any time.
+    Games without a score are left out of the results.
+  - After the final, <strong>End tournament</strong> shows the results: podium, final standings and every played game with its pairs and score.
+  - <strong>Back to scoring</strong> on the results page lets scores be corrected; the button is then called <strong>Save</strong> and returns to the results.
+    Continuing play (a new round or the final) makes it <strong>End tournament</strong> again.
+    It also offers Print and Back to scoring.
+- The final round is built from the standings. The <strong>Pair selection</strong> in the setup sets how each group of four is paired
+  (in Americano for the final round, in Mexicano for every round):
+  - <strong>1 &amp; 4 vs 2 &amp; 3</strong> (default): 1 + 4 vs 2 + 3, 5 + 8 vs 6 + 7, and so on.
+  - <strong>1 &amp; 3 vs 2 &amp; 4</strong>: 1 + 3 vs 2 + 4, 5 + 7 vs 6 + 8, and so on.</p>
+<p>It can be changed under <strong>Edit names</strong> until <strong>Start final round</strong> is pressed (Americano) or until the first score is entered (Mexicano).
+  The final's players are fixed once the first final score is entered.
+- Enter the score for either pair; the other pair gets <code>points − score</code>. Anything that isn't a whole number from 0 to <code>points</code> is rejected.
+  Clicking or tapping a score field opens a score picker with a button for every score from 0 to <code>points</code> (each button also shows the other pair's score); <strong>Clear score</strong> empties the match, Esc or <strong>Cancel</strong> closes it. A keyboard can still type the score directly.
+- Pairings with score entry on the left, live standings on the right (points, matches, W-D-L, +/-).
+  Ties in the standings are broken by wins, then point difference.</p>
+<h2>Files</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>index.html</code></td>
+<td>Page shell</td>
+</tr>
+<tr>
+<td><code>padel.png</code></td>
+<td>Icon for the browser tab and the home-screen shortcut</td>
+</tr>
+<tr>
+<td><code>styles.css</code></td>
+<td>Styling (light and dark mode)</td>
+</tr>
+<tr>
+<td><code>i18n.js</code></td>
+<td>User interface texts in English, Finnish and Swedish</td>
+</tr>
+<tr>
+<td><code>schedules.js</code></td>
+<td>Pre-computed, verified whist-tournament schedules plus court balancing</td>
+</tr>
+<tr>
+<td><code>app.js</code></td>
+<td>Setup, scoring, standings, final round, persistence</td>
+</tr>
+<tr>
+<td><code>padel.robot</code></td>
+<td>Robot Framework UI tests in one browser window, Americano and Mexicano (SeleniumLibrary)</td>
+</tr>
+</tbody>
+</table>
+<h2>Robot Framework tests</h2>
+<h3>padel.robot</h3>
+<p>A test suite (10 tests) that runs all its tests in one browser window and presses <strong>New tournament</strong> after each tournament.
+Every test uses a random number of players, random names from <code>@{NAMES}</code> and the default points per match, and selects a random score for one pair per match with the score picker. Every match is logged as
+<code>Round:number      point  player 1 / player 2   -  player 3 / player 4    point</code> and the rows are saved to a list.</p>
+<p>Each test is a single keyword call; the steps are in the keywords.</p>
+<p><strong>Tournament tests</strong> – keyword <code>Play Tournament    &lt;mode&gt;    final=    extra_rounds=    random_order=</code> (4, 8, 12 or 16 players):</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Mode</th>
+<th>Rounds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Americano Tournament With Final</code></td>
+<td>americano</td>
+<td>all rounds in order + final</td>
+</tr>
+<tr>
+<td><code>Americano Tournament Without Final</code></td>
+<td>americano</td>
+<td>all rounds in order, ended with <strong>End tournament</strong></td>
+</tr>
+<tr>
+<td><code>Americano Tournament With 1 To 3 Extra Rounds And Final</code></td>
+<td>americano</td>
+<td>all rounds + 1–3 extra rounds + final</td>
+</tr>
+<tr>
+<td><code>Americano Tournament Rounds In Random Order With Final</code></td>
+<td>americano</td>
+<td>all rounds in random order + final</td>
+</tr>
+<tr>
+<td><code>Mexicano Tournament With Final</code></td>
+<td>mexicano</td>
+<td>all rounds in order + final</td>
+</tr>
+<tr>
+<td><code>Mexicano Tournament Without Final</code></td>
+<td>mexicano</td>
+<td>all rounds in order, ended with <strong>End tournament</strong></td>
+</tr>
+<tr>
+<td><code>Mexicano Tournament With 1 To 3 Extra Rounds And Final</code></td>
+<td>mexicano</td>
+<td>all rounds + 1–3 extra rounds + final</td>
+</tr>
+<tr>
+<td><code>Language Selection</code></td>
+<td>americano</td>
+<td>all rounds in order + final</td>
+</tr>
+</tbody>
+</table>
+<p>There is no Mexicano random-order test: Mexicano rounds are paired from the standings, so they can only be played in order.</p>
+<p>Each tournament test checks:</p>
+<ul>
+<li>the mode badge and theme (red for Mexicano) after the tournament starts</li>
+<li>that the app fills in the other pair's score</li>
+<li>before the first score of every Mexicano round and of the final: court k plays standings places 4k+1 … 4k+4,
+  paired 1 &amp; 4 vs 2 &amp; 3 (the default pair selection)</li>
+<li>on the results page: the standings list every player, everybody played every round, the points add up,
+  every round is listed and every player plays exactly once in every round</li>
+<li>Americano only, for the scheduled rounds (not extra rounds or the final): every player partners every other player
+  exactly once and plays against every other player exactly twice</li>
+</ul>
+<p><strong>Cancel scoring tests</strong> – keyword <code>Play Tournament With Cancelled Round    &lt;mode&gt;</code> (8, 12 or 16 players;
+a 4-player round has one match, so its first score already completes it):</p>
+<ul>
+<li><code>Americano Cancel Scoring Of Wrong Round</code>: enters a score in a random round other than round 1 and checks that round 1
+  is locked, shows "Round X is being scored" and has no <strong>Cancel scoring</strong>.</li>
+<li><code>Mexicano Cancel Scoring Of Started Round</code>: plays round 1, checks that round 3 is locked and enters a score in round 2
+  (Mexicano rounds are scored in order).</li>
+</ul>
+<p>Both then dismiss the confirmation (the score and the button stay), accept it (the round's scores are cleared, the button goes away
+and the standings only count the rounds played before), check that the next round can be scored (Americano: round 1 is unlocked;
+Mexicano: round 2 is paired from the standings again), play it, end the tournament and check the results.
+The steps are in the keywords <code>Start Scoring Round</code>, <code>Verify Round Is Locked</code>, <code>Verify Other Round Is Locked By Scoring</code>,
+<code>Dismiss Cancel Scoring</code> and <code>Accept Cancel Scoring</code>.</p>
+<p><strong>Language test</strong> – <code>Language Selection</code> (keywords <code>Check Language Menu</code> and <code>Check Language Of Tournament</code>):</p>
+<ul>
+<li>English is the default; selecting FI, SV and EN from the menu changes the setup page texts and the default
+  player and court name placeholders; the menu closes after a choice, with Escape and with a click outside it</li>
+<li>an 8-player tournament is started in Finnish with one typed name; switching to Swedish renames the default players
+  and courts and keeps the typed name; the language survives a page reload; English is selected again at the end</li>
+</ul>
+<p>The random choices (mode, players, extra rounds, cancelled round) are shown as each test's documentation in the report. Run it with:</p>
+<pre><code>python -m robot --outputdir results padel.robot
+python -m robot --outputdir results --test &quot;Mexicano*&quot; padel.robot
+python -m robot --outputdir results --test &quot;*Cancel*&quot; padel.robot
+</code></pre>
+<p>Open <code>results/log.html</code> to see the logged match rows, standings, games table and screenshots.
+<code>results/report.html</code> has the pass/fail summary.</p></body></html>

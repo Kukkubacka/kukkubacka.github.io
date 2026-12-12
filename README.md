@@ -41,7 +41,8 @@ The app has no server, login, cookies, network calls or third-party code; data n
 - Buttons appear under a round as soon as all of its scores are valid:
   - **Next round** moves to the next unplayed round.
   - When every round has been played you can choose **Continue playing** or **Start final round**.
-    Rounds can be played in any order (pick a round from the round buttons); these buttons appear under whichever round is completed last.
+    Rounds can be played in any order (pick a round from the round buttons, or in **Show all rounds** press **Play this round**;
+    the "Now playing" round then has a light green background); these buttons appear under whichever round is completed last.
     Once a round's first score is entered, that round must be completed before scores can be entered in any other round
     (the other rounds show a notice with a link back to it; clearing the round's scores unlocks them again).
     While a round is being scored it shows **Cancel scoring**, which clears all of that round's scores after a confirmation
@@ -77,7 +78,19 @@ The app has no server, login, cookies, network calls or third-party code; data n
 | `schedules.js` | Pre-computed, verified whist-tournament schedules plus court balancing |
 | `app.js` | Setup, scoring, standings, final round, persistence |
 | `padel.robot` | Robot Framework UI tests in one browser window, Americano and Mexicano (SeleniumLibrary) |
+| `md2pdf.py` | Converts this README to `README.pdf` |
 
+## README as PDF
+
+`README.pdf` is a printable copy of this file. After changing the README, rebuild it with:
+
+```
+pip install markdown-it-py
+python md2pdf.py
+```
+
+The script prints the page with headless Chrome (or Edge, if Chrome isn't installed); other files can be given as
+`python md2pdf.py <input.md> <output.pdf>`.
 
 ## Robot Framework tests
 

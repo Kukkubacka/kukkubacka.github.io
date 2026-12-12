@@ -3,6 +3,7 @@
   /* Header (top bar): background and text */
   --header-bg: #269647;
   --header-text: #b63939;
+  --title-text: #ece9e9;
   --surface: #ffffff;
   --surface-2: #eef2f0;
   --text: #17201c;
@@ -10,6 +11,7 @@
   --border: #d6ddd9;
   --accent: #0b7a53;
   --accent-soft: #d9f0e6;
+  --now-playing-bg: #e3f5e8;
   --accent-text: #ffffff;
   --win: #0b7a53;
   --danger: #a33b2b;
@@ -37,6 +39,7 @@
     --bg: #111614;
     --header-bg: #0a0d0c;
     --header-text: #e7eeea;
+    --title-text: #e7eeea;
     --surface: #1a211e;
     --surface-2: #222b27;
     --text: #e7eeea;
@@ -44,6 +47,7 @@
     --border: #2f3a35;
     --accent: #35c48a;
     --accent-soft: #1d3a2e;
+    --now-playing-bg: #183326;
     --accent-text: #08130e;
     --win: #4cd39b;
     --danger: #ff8a75;
@@ -69,12 +73,14 @@ body.mode-mexicano {
   --bg: #c4574f;
   --header-bg: #a53f38;
   --header-text: #88cab0;
+  --title-text: #88cab0;
 }
 @media (prefers-color-scheme: dark) {
   body.mode-mexicano {
     --bg: #1e1010;
     --header-bg: #140909;
     --header-text: #e7eeea;
+    --title-text: #e7eeea;
   }
 }
 
@@ -99,8 +105,9 @@ button, input { font: inherit; color: inherit; }
   background: var(--header-bg);
   border-bottom: 1px solid var(--border);
 }
-/* --header-text colors only the application name and the tournament name. */
-.topbar h1, .topbar .tournament-name { color: var(--header-text); }
+/* The application title can be colored independently from the tournament name. */
+.topbar h1 { color: var(--title-text); }
+.topbar .tournament-name { color: var(--header-text); }
 .topbar h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.01em; }
 .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; }
 .logo { width: 36px; height: auto; align-self: center; flex: none; margin-right: -2px; border-radius: 8px; }
@@ -293,6 +300,10 @@ body.modal-open { overflow: hidden; }
 .chip.selected { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 .round-block + .round-block { margin-top: 22px; }
+/* All rounds view: the "Now playing" round has a light green background (also in Mexicano). */
+.round-block.now-playing { background: var(--now-playing-bg); border-radius: 10px; padding: 10px 12px; margin-left: -12px; margin-right: -12px; }
+.round-title .play-round { margin-left: auto; align-self: center; font-weight: 700; background: var(--now-playing-bg); border-color: var(--accent); }
+.round-title .play-round:hover:not(:disabled) { background: var(--accent-soft); }
 .round-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
 .round-title h3 { margin: 0; font-size: 1.05rem; color: var(--text); text-transform: none; letter-spacing: 0; }
 .badge { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
@@ -367,7 +378,7 @@ tr:last-child td { border-bottom: 0; }
 .actions { flex-wrap: wrap; align-items: center; }
 .actions-hint { margin: 0 auto 0 0; }
 .actions.cancel-scoring { margin-top: 12px; }
-@media print { .actions.cancel-scoring { display: none; } }
+@media print { .actions.cancel-scoring, .play-round { display: none; } .round-block.now-playing { background: none; } }
 
 /* ---------- results ---------- */
 .result-score { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }

@@ -564,7 +564,9 @@
     const cur = currentRoundIndex();
     const sel = displayedRound();
     const last = state.rounds.length - 1;
-    const blocks = ui.showAll ? state.rounds.map((_, i) => roundBlock(i, cur)).join('') : roundBlock(sel, cur);
+    // All rounds view: the "Now playing" round can be chosen (see nowPlayingRound) and is highlighted.
+    const live = ui.showAll ? nowPlayingRound() : cur;
+    const blocks = ui.showAll ? state.rounds.map((_, i) => roundBlock(i, live)).join('') : roundBlock(sel, cur);
 
     app.innerHTML = `
       <div class="layout">
@@ -584,9 +586,24 @@
       </div>`;
   }
 
+  /**
+   * "Now playing" round of the all rounds view: the round being scored; otherwise the round chosen
+   * with "Play this round" while it is unfinished and open for scores; otherwise the first unplayed
+   * round (-1 when every round is played).
+   */
+  function nowPlayingRound() {
+    const busy = state.rounds.findIndex((_, k) => roundStarted(k));
+    if (busy !== -1) return busy;
+    const sel = ui.selected;
+    if (sel !== null && sel < state.rounds.length && !roundDone(sel) && canEnterScores(sel)) return sel;
+    return currentRoundIndex();
+  }
+
   /** Round shown in the single-round view. */
   function displayedRound() {
     const cur = currentRoundIndex();
+    const busy = state.rounds.findIndex((_, i) => roundStarted(i));
+    if (busy !== -1) return busy;
     const sel = ui.selected === null ? (cur === -1 ? state.rounds.length - 1 : cur) : ui.selected;
     return Math.min(sel, state.rounds.length - 1);
   }
@@ -664,11 +681,15 @@
     const matches = roundMatches(i);
     const editable = canEnterScores(i);
     const badge = statusBadge(i, cur);
+    // All rounds view: any other unfinished round that is open for scores can be made "Now playing".
+    const playBtn = ui.showAll && i !== cur && !roundDone(i) && editable
+      ? `<button type="button" class="btn small play-round" data-action="play-round" data-r="${i}">${t('playThisRound')}</button>` : '';
     const cycle = r.extra
       ? `<span class="badge">${isMexicano() ? t('extraRound') : t('scheduleRound', { n: r.no })}</span>` : '';
     let notice = '';
     const busy = otherRoundInProgress(i);
-    if (busy !== -1) {
+    // Completed rounds are locked too while another round is being scored, but they need no notice.
+    if (busy !== -1 && !roundDone(i)) {
       notice = `<p class="notice">${esc(t('beingScored', { round: roundLabel(busy) }))}
         <button type="button" class="link-btn" data-action="select" data-r="${busy}">${esc(t('goTo', { round: roundLabel(busy) }))}</button></p>`;
     } else if (isRanked(r) && !r.matches) {
@@ -695,8 +716,8 @@
     }).join('');
 
     return `
-      <div class="round-block">
-        <div class="round-title"><h3>${roundLabel(i)}</h3>${badge}${cycle}</div>
+      <div class="round-block${ui.showAll && i === cur ? ' now-playing' : ''}" data-round="${i}">
+        <div class="round-title"><h3>${roundLabel(i)}</h3>${badge}${cycle}${playBtn}</div>
         ${notice}
         <table class="match-table scoring">
           <colgroup><col class="col-court"><col><col class="col-scores"><col></colgroup>
@@ -932,6 +953,16 @@
       case 'lang':
         setLanguage(btn.dataset.lang);
         break;
+      case 'play-round': {
+        // All rounds view: make this round "Now playing" and put the cursor in its first score field.
+        const i = +btn.dataset.r;
+        ui.selected = i;
+        render();
+        const block = app.querySelector(`.round-block[data-round="${i}"]`);
+        const first = block && block.querySelector('.score:not(:disabled)');
+        if (first) first.focus({ preventScroll: true });
+        break;
+      }
       case 'select': {
         const i = +btn.dataset.r;
         ui.selected = i === currentRoundIndex() ? null : i;
@@ -980,7 +1011,7 @@
     // Live update of the standings and the round navigation; the full redraw happens on change.
     document.getElementById('standings').innerHTML = standingsTable();
     const badge = app.querySelector(`[data-badge="${ri}"]`);
-    if (badge) badge.outerHTML = statusBadge(ri, currentRoundIndex());
+    if (badge) badge.outerHTML = statusBadge(ri, ui.showAll ? nowPlayingRound() : currentRoundIndex());
     const slot = document.getElementById('round-actions');
     if (slot) slot.innerHTML = roundActions(ui.showAll ? state.rounds.length - 1 : ri);
   });
